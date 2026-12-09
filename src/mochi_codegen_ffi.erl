@@ -1,5 +1,5 @@
 -module(mochi_codegen_ffi).
--export([glob/1, run_command/1, get_cwd/0, unique_tmp_dir/1]).
+-export([glob/1, run_command/1, get_cwd/0, unique_tmp_dir/1, get_args/0]).
 
 glob(Pattern) when is_binary(Pattern) ->
     Matches = filelib:wildcard(binary_to_list(Pattern)),
@@ -19,3 +19,6 @@ unique_tmp_dir(Prefix) when is_binary(Prefix) ->
     Name = io_lib:format("~s-~s-~p", [binary_to_list(Prefix), Pid, Unique]),
     Path = filename:join(["/tmp", lists:flatten(Name)]),
     unicode:characters_to_binary(Path).
+
+get_args() ->
+    [unicode:characters_to_binary(Arg) || Arg <- init:get_plain_arguments()].

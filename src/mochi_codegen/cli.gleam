@@ -1397,7 +1397,7 @@ Options:
 @external(erlang, "erlang", "halt")
 fn halt(code: Int) -> Nil
 
-@external(erlang, "mochi_ffi", "get_args")
+@external(erlang, "mochi_codegen_ffi", "get_args")
 fn get_args() -> List(String)
 
 // For programmatic use
