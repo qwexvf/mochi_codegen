@@ -227,3 +227,41 @@ fn run_command(cmd: String) -> String
 
 @external(erlang, "mochi_codegen_ffi", "unique_tmp_dir")
 fn unique_tmp_dir(prefix: String) -> String
+
+pub fn single_types_file_is_what_resolvers_import_test() {
+  let cwd = get_cwd()
+  let tmp_dir = unique_tmp_dir("mochi_codegen_single")
+  let gen_dir = tmp_dir <> "/src/generated/"
+  let assert Ok(_) = simplifile.create_directory_all(gen_dir)
+
+  let conf =
+    config.Config(
+      schema: [cwd <> "/test/fixtures/e2e/graphql/*.graphql"],
+      operations_input: option.None,
+      output: config.OutputConfig(
+        typescript: option.None,
+        gleam_types: option.Some(gen_dir <> "models.gleam"),
+        resolvers: option.Some(gen_dir),
+        operations: option.None,
+        sdl: option.None,
+      ),
+      gleam: config.GleamConfig(
+        types_module_prefix: "generated",
+        resolvers_module_prefix: "generated",
+        type_suffix: "_types",
+        resolver_suffix: "_resolvers",
+        resolver_imports: [],
+        generate_docs: False,
+      ),
+    )
+  let config_path = tmp_dir <> "/mochi.config.yaml"
+  let assert Ok(_) = config.write_to(conf, config_path)
+  let assert Ok(_) = cli.run_with_args(["generate", "-c", config_path])
+
+  let assert Ok(resolvers) =
+    simplifile.read(gen_dir <> "schema_resolvers.gleam")
+  resolvers |> contains("import generated/models.{") |> should.be_true
+  resolvers |> contains("_types.{") |> should.be_false
+
+  let _ = simplifile.delete_all([tmp_dir])
+}

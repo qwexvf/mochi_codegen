@@ -224,10 +224,17 @@ pub fn generate_resolvers_with_registry(
   registry: List(#(String, String)),
 ) -> String {
   generate_resolvers_impl(doc, config, fn(inner_doc) {
+    // The builders name their own object type, so it is imported alongside
+    // the types its fields refer to.
     let all_types =
       inner_doc.definitions
       |> list.flat_map(fn(def) {
         case def {
+          sdl_ast.TypeDefinition(sdl_ast.ObjectTypeDefinition(obj) as td) ->
+            case obj.name {
+              "Query" | "Mutation" | "Subscription" -> collect_types_in_def(td)
+              name -> [name, ..collect_types_in_def(td)]
+            }
           sdl_ast.TypeDefinition(td) -> collect_types_in_def(td)
           _ -> []
         }
@@ -290,9 +297,28 @@ fn generate_resolvers_impl(
   }
 
   let type_builders = generate_type_builders(doc)
+  // resolver_imports may already name mochi/schema (for ExecutionContext);
+  // importing a module twice is a compile error, so skip what it covers.
+  let user_modules =
+    list.map(config.resolver_imports, fn(i) {
+      case string.split_once(i, ".{") {
+        Ok(#(module, _)) -> string.trim(module)
+        Error(_) -> string.trim(i)
+      }
+    })
   let mochi_imports = case type_builders {
     "" -> ""
-    _ -> "import mochi/schema\nimport mochi/types\n"
+    _ ->
+      ["gleam/dynamic.{type Dynamic}", "mochi/schema", "mochi/types"]
+      |> list.filter(fn(m) {
+        let module = case string.split_once(m, ".{") {
+          Ok(#(module, _)) -> module
+          Error(_) -> m
+        }
+        !list.contains(user_modules, module)
+      })
+      |> list.map(fn(m) { "import " <> m <> "\n" })
+      |> string.concat
   }
 
   let imports =
@@ -341,7 +367,15 @@ fn generate_object_type_builder(obj: ObjectTypeDef) -> String {
   <> field_lines
   <> "\n  |> types.build("
   <> decode_fn
-  <> ")\n}"
+  <> ")\n}\n\n"
+  <> "fn "
+  <> decode_fn
+  <> "(_value: Dynamic) -> Result("
+  <> type_name
+  <> ", String) {\n"
+  <> "  todo as \"decode a "
+  <> type_name
+  <> " from the value its parent resolver returns\"\n}"
 }
 
 fn generate_type_field_line(

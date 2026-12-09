@@ -205,11 +205,26 @@ fn generate_from_paths(
 
   // Build type→module registry: for each source file, map each defined type
   // name to the full module path it will be generated into.
-  use type_registry <- result.try(build_type_registry(
-    paths,
-    gleam_config.types_module,
-    type_suffix,
-  ))
+  // A single gleam_types file holds every type, so the registry must point
+  // there; mapping types to per-schema modules made resolvers import modules
+  // that were never written.
+  use type_registry <- result.try(case output.gleam_types {
+    Some(types_path) ->
+      case config.is_dir_output(types_path) {
+        True ->
+          build_type_registry(paths, gleam_config.types_module, type_suffix)
+        False -> {
+          let module =
+            gleam_config.types_module <> "/" <> schema_stem(types_path)
+          Ok(
+            list.map(gleam_gen.collect_defined_names(merged), fn(name) {
+              #(name, module)
+            }),
+          )
+        }
+      }
+    None -> build_type_registry(paths, gleam_config.types_module, type_suffix)
+  })
 
   let messages = []
 
@@ -269,20 +284,21 @@ fn generate_from_paths(
         path,
         paths,
         merged,
-        fn(doc) { gleam_gen.generate_resolvers(doc, gleam_config) },
-        fn(src_path) {
-          let current_module =
-            gleam_config.types_module
-            <> "/"
-            <> schema_stem(src_path)
-            <> type_suffix
-          let filtered_registry =
-            list.filter(type_registry, fn(pair) { pair.1 != current_module })
+        fn(doc) {
+          gleam_gen.generate_resolvers_with_registry(
+            doc,
+            gleam_config,
+            type_registry,
+          )
+        },
+        // Resolver files live apart from the types files, so unlike the
+        // types output they import from their own schema's module as well.
+        fn(_src_path) {
           fn(doc) {
             gleam_gen.generate_resolvers_with_registry(
               doc,
               gleam_config,
-              filtered_registry,
+              type_registry,
             )
           }
         },

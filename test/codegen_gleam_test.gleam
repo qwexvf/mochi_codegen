@@ -590,3 +590,48 @@ pub fn non_root_objects_skip_resolvers_test() {
   should.be_false(contains(output, "resolve_name"))
   should.be_false(contains(output, "// User resolvers"))
 }
+
+fn post_resolvers_output(resolver_imports: List(String)) -> String {
+  let post_type =
+    make_object("Post", [
+      make_field("id", sdl_ast.NonNullType(sdl_ast.NamedType("ID"))),
+      make_field("author", sdl_ast.NamedType("User")),
+    ])
+  let doc =
+    make_document([
+      sdl_ast.TypeDefinition(sdl_ast.ObjectTypeDefinition(post_type)),
+    ])
+  let config =
+    codegen.GleamGenConfig(
+      ..codegen.default_config(),
+      types_module: "generated",
+      resolver_imports: resolver_imports,
+    )
+  codegen.generate_resolvers_with_registry(doc, config, [
+    #("Post", "generated/post_types"),
+    #("User", "generated/user_types"),
+  ])
+}
+
+pub fn resolvers_import_their_own_object_type_test() {
+  let output = post_resolvers_output([])
+  should.be_true(contains(output, "import generated/post_types.{type Post}"))
+  should.be_true(contains(output, "import generated/user_types.{type User}"))
+}
+
+pub fn resolvers_define_the_decoder_their_builder_uses_test() {
+  let output = post_resolvers_output([])
+  should.be_true(contains(output, "|> types.build(decode_post)"))
+  should.be_true(contains(
+    output,
+    "fn decode_post(_value: Dynamic) -> Result(Post, String)",
+  ))
+  should.be_true(contains(output, "import gleam/dynamic.{type Dynamic}"))
+}
+
+pub fn resolvers_do_not_import_a_module_twice_test() {
+  let output = post_resolvers_output(["mochi/schema.{type ExecutionContext}"])
+  should.be_true(contains(output, "import mochi/schema.{type ExecutionContext}"))
+  should.be_false(contains(output, "import mochi/schema\n"))
+  should.be_true(contains(output, "import mochi/types\n"))
+}

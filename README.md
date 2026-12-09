@@ -41,6 +41,8 @@ gleam:
 
 Output paths ending in `/` produce one file per schema file. Paths without `/` merge all schemas into a single file.
 
+Gleam modules cannot import each other, so if types in two schema files refer to each other (`Post.author: User` and `User.posts: [Post]`), per-file `gleam_types` output does not compile. Write the types to a single file in that case.
+
 ### Write policies
 
 | Output | Policy |
